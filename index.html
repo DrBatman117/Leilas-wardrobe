@@ -14,7 +14,7 @@ button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line
 .tabs{display:flex;gap:6px;margin-bottom:14px}.tabs button{flex:1}.tabs button:not(.on){background:transparent;color:var(--ink);border:1px solid var(--line)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .item{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.item img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block;cursor:pointer}
+.item img{width:100%;aspect-ratio:3/4;object-fit:contain;padding:8px;display:block;cursor:pointer}
 .row{display:flex;align-items:center;gap:2px;padding:6px}
 .row input{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:inherit;font-size:.9rem}
 .ic{background:none;padding:4px 6px;color:var(--muted);font-size:1.05rem}.ic.on{color:var(--accent)}
@@ -29,6 +29,9 @@ button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line
 .model{max-width:260px;margin:0 auto;display:flex;flex-direction:column;align-items:center;gap:6px}.head{width:56px;height:56px;border-radius:50%;background:var(--line)}
 .slot{width:100%;border:2px dashed var(--line);border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.85rem;cursor:pointer;overflow:hidden;background:var(--card)}
 .slot img{width:100%;height:100%;object-fit:cover}
+.man{position:relative;width:240px;height:480px;margin:0 auto}.man svg{position:absolute;inset:0;width:100%;height:100%}
+.man img{position:absolute;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,.25))}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}.chips button{padding:6px 12px;font-size:.85rem;background:transparent;color:var(--ink);border:1px solid var(--line)}.chips button.on{border-color:var(--accent);color:var(--accent)}
 .bar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0}
 .ofit{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;display:flex;align-items:center;gap:6px;margin-bottom:8px}
 .th{display:flex;gap:4px;flex:1;cursor:pointer;overflow-x:auto}.th img{width:48px;height:64px;object-fit:cover;border-radius:6px}
@@ -38,8 +41,8 @@ button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line
 <input id="email" type="email" placeholder="Email address" style="width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);margin-bottom:8px">
 <button id="send" style="width:100%">Email me a sign-in link</button><p class="hint" id="lmsg"></p></section>
 <div id="app" hidden><div class="tabs"><button class="on" data-t="clothes">Clothes</button><button data-t="outfits">Outfits</button></div>
-<section id="clothes"><div class="grid" id="grid"></div><p class="hint" id="empty"></p></section>
-<section id="outfits" hidden><div class="model" id="model"></div><p id="why">Tap a part of the model to try different pieces.</p>
+<section id="clothes"><div class="bar"><button class="ghost" id="fixOld" hidden>✂ Cut out older photos</button></div><div class="grid" id="grid"></div><p class="hint" id="empty"></p></section>
+<section id="outfits" hidden><div class="model" id="model"></div><p id="why">Tap a piece below to try her different clothes.</p>
 <div class="bar"><button id="suggest">Suggest outfit</button><button class="ghost" id="saveO">♡ Save outfit</button><button class="ghost" id="clearO">Clear</button></div>
 <h3 style="font-weight:600">Saved outfits</h3><div id="olist"></div></section></div></main>
 <div id="sheet"><div class="panel"><strong>New item</strong>
@@ -63,8 +66,8 @@ const oops=e=>{$("#empty").textContent="Something went wrong: "+(e.message||e);t
 const all=async t=>{const{data,error}=await sb.from(t).select("*");if(error)oops(error);return data};
 const put=async(t,v)=>{const{error}=await sb.from(t).upsert(v);if(error)oops(error)};
 const del=async(t,id)=>{const{error}=await sb.from(t).delete().eq("id",id);if(error)oops(error)};
-async function upload(blob){const{data:{user}}=await sb.auth.getUser();const p=`${user.id}/${crypto.randomUUID()}.jpg`;
-  const{error}=await sb.storage.from("photos").upload(p,blob,{contentType:"image/jpeg"});if(error)oops(error);return sb.storage.from("photos").getPublicUrl(p).data.publicUrl}
+async function upload(blob){const{data:{user}}=await sb.auth.getUser();const png=blob.type==="image/png",p=`${user.id}/${crypto.randomUUID()}.${png?"png":"jpg"}`;
+  const{error}=await sb.storage.from("photos").upload(p,blob,{contentType:png?"image/png":"image/jpeg"});if(error)oops(error);return sb.storage.from("photos").getPublicUrl(p).data.publicUrl}
 let items=[],outfits=[],cur={},shots={},side=null,touched=false;const urls=new Map();
 const url=b=>{if(typeof b==="string")return b;if(!urls.has(b))urls.set(b,URL.createObjectURL(b));return urls.get(b)};
 const byId=id=>items.find(i=>i.id===id),favFirst=(a,b)=>(b.fav?1:0)-(a.fav?1:0)||b.added-a.added;
@@ -73,19 +76,24 @@ async function load(){items=(await all("items")).sort(favFirst);outfits=(await a
 // --- on-device naming ---
 function shrink(f){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1000/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=i.width*k;c.height=i.height*k;c.getContext("2d").drawImage(i,0,0,c.width,c.height);c.toBlob(b=>b?res(b):rej(),"image/jpeg",.82)};i.onerror=rej;i.src=URL.createObjectURL(f)})}
 async function colourOf(blob){const b=await createImageBitmap(blob),c=document.createElement("canvas");c.width=c.height=40;const x=c.getContext("2d");x.drawImage(b,0,0,40,40);const d=x.getImageData(10,10,20,20).data,n={};
-  for(let p=0;p<d.length;p+=4){let best,bd=1e9;for(const[k,v]of Object.entries(COLS)){const e=(d[p]-v[0])**2+(d[p+1]-v[1])**2+(d[p+2]-v[2])**2;if(e<bd){bd=e;best=k}}n[best]=(n[best]||0)+1}
-  return Object.entries(n).sort((a,b)=>b[1]-a[1])[0][0]}
-let clf=null;
-async function getClf(){if(!clf){status("Downloading the clothing model (first time only, ~100 MB)…");const{pipeline}=await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2");clf=await pipeline("zero-shot-image-classification","Xenova/clip-vit-base-patch32")}return clf}
+  for(let p=0;p<d.length;p+=4){if(d[p+3]<128)continue;let best,bd=1e9;for(const[k,v]of Object.entries(COLS)){const e=(d[p]-v[0])**2+(d[p+1]-v[1])**2+(d[p+2]-v[2])**2;if(e<bd){bd=e;best=k}}n[best]=(n[best]||0)+1}
+  return(Object.entries(n).sort((a,b)=>b[1]-a[1])[0]||["Grey"])[0]}
+let clf=null,seg=null;
+async function removeBg(blob){if(!seg){status("Downloading the cut-out model (first time only)…");const{pipeline}=await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1");seg=await pipeline("background-removal","briaai/RMBG-1.4")}
+  let o=await seg(url(blob));o=Array.isArray(o)?o[0]:o;const c=o.toCanvas(),x=c.getContext("2d"),d=x.getImageData(0,0,c.width,c.height).data;
+  let t=c.height,b=0,l=c.width,rt=0;for(let y=0;y<c.height;y++)for(let i=0;i<c.width;i++)if(d[(y*c.width+i)*4+3]>30){if(y<t)t=y;if(y>b)b=y;if(i<l)l=i;if(i>rt)rt=i}
+  if(b<=t)return blob;const o2=document.createElement("canvas");o2.width=rt-l+1;o2.height=b-t+1;o2.getContext("2d").drawImage(c,l,t,o2.width,o2.height,0,0,o2.width,o2.height);
+  return new Promise(res=>o2.toBlob(res,"image/png"))}
+async function getClf(){if(!clf){status("Downloading the clothing model (first time only, ~100 MB)…");const{pipeline}=await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1");clf=await pipeline("zero-shot-image-classification","Xenova/clip-vit-base-patch32")}return clf}
 async function suggestName(){try{const colour=await colourOf(shots.front);shots.colour=colour;if(!touched)$("#name").value=colour;
-  const c=await getClf();status("Recognising the item…");const out=await c(url(shots.front),Object.keys(TYPES).map(t=>"a photo of "+t.toLowerCase()));
+  const c=await getClf();status("Recognising the item…");const out=await c(url(shots.frontRaw||shots.front),Object.keys(TYPES).map(t=>"a photo of "+t.toLowerCase()));
   const type=Object.keys(TYPES)[Object.keys(TYPES).map(t=>"a photo of "+t.toLowerCase()).indexOf(out[0].label)];
   if(!touched)$("#name").value=colour+" "+type;$("#cat").value=TYPES[type];status("Name suggested — edit it if it’s wrong.")}
   catch(e){status("Couldn’t recognise it — type a name.")}}
 const status=t=>$("#status").textContent=t;
 
 // --- clothes ---
-function render(){const g=$("#grid");g.textContent="";$("#empty").textContent=items.length?"":"No clothes yet. Tap “+ Add item” to photograph the first one.";
+function render(){$("#fixOld").hidden=!items.some(i=>!i.front.endsWith(".png"));const g=$("#grid");g.textContent="";$("#empty").textContent=items.length?"":"No clothes yet. Tap “+ Add item” to photograph the first one.";
   items.forEach(it=>{const d=document.createElement("div");d.className="item";const img=document.createElement("img");let back=false;img.src=url(it.front);img.alt=it.name;
     img.onclick=()=>{back=!back;img.src=url(back?it.back:it.front)};const row=document.createElement("div");row.className="row";
     const fav=btn(it.fav?"♥":"♡","ic"+(it.fav?" on":""),async()=>{it.fav=!it.fav;await put("items",it);load()});
@@ -94,21 +102,33 @@ function render(){const g=$("#grid");g.textContent="";$("#empty").textContent=it
     row.append(fav,inp,x);d.append(img,row);g.append(d)})}
 function btn(t,c,f){const b=document.createElement("button");b.textContent=t;b.className=c;b.onclick=f;return b}
 document.querySelectorAll(".shot").forEach(s=>s.onclick=()=>{side=s.dataset.side;$("#picker").value="";$("#picker").click()});
-$("#picker").onchange=async e=>{const f=e.target.files[0];if(!f)return;const b=await shrink(f),el=$(`.shot[data-side="${side}"]`);shots[side]=b;
-  el.querySelector("img")?.remove();const i=document.createElement("img");i.src=url(b);el.append(i);$("#save").disabled=!(shots.front&&shots.back);if(side==="front")suggestName()};
+$("#picker").onchange=async e=>{const f=e.target.files[0];if(!f)return;const sd=side,b=await shrink(f),el=$(`.shot[data-side="${sd}"]`);
+  const show=x=>{el.querySelector("img")?.remove();const i=document.createElement("img");i.src=url(x);i.style.objectFit="contain";el.append(i)};
+  show(b);shots[sd]=null;$("#save").disabled=true;if(sd==="front")shots.frontRaw=b;status("Cutting out the background…");
+  const c=await removeBg(b).catch(()=>{status("Couldn’t cut it out, so the photo is kept as it is.");return b});
+  shots[sd]=c;show(c);status("");$("#save").disabled=!(shots.front&&shots.back);if(sd==="front")suggestName()};
 $("#name").oninput=()=>touched=true;
 $("#addBtn").onclick=()=>{shots={};touched=false;$("#name").value="";status("");$("#save").disabled=true;document.querySelectorAll(".shot img").forEach(i=>i.remove());$("#sheet").classList.add("open")};
 $("#cancel").onclick=()=>$("#sheet").classList.remove("open");
 $("#save").onclick=async()=>{$("#save").disabled=true;status("Saving…");const[front,back]=await Promise.all([upload(shots.front),upload(shots.back)]);await put("items",{id:"i"+Date.now().toString(36),name:$("#name").value.trim()||"Unnamed item",cat:$("#cat").value,colour:shots.colour||"Grey",fav:false,front,back,added:Date.now()});$("#sheet").classList.remove("open");load()};
 
 // --- outfits ---
-const SLOTS=[["outerwear","Jacket",90],["top","Top",120],["dress","Dress",150],["bottom","Bottoms",140],["shoes","Shoes",70],["accessory","Accessory",60]];
-function renderModel(){const m=$("#model");m.textContent="";const h=document.createElement("div");h.className="head";m.append(h);
-  SLOTS.forEach(([c,l,ht])=>{if(c==="dress"&&(cur.top||cur.bottom))return;if((c==="top"||c==="bottom")&&cur.dress)return;
-    const s=document.createElement("div");s.className="slot";s.style.height=ht+"px";const it=byId(cur[c]);
-    if(it){const i=document.createElement("img");i.src=url(it.front);i.alt=it.name;s.append(i)}else s.textContent="+ "+l;
-    s.onclick=()=>{const o=items.filter(i=>i.cat===c).map(i=>i.id);o.push(undefined);cur[c]=o[(o.indexOf(cur[c])+1)%o.length];
-      if(c==="dress"&&cur.dress)cur.top=cur.bottom=undefined;if((c==="top"||c==="bottom")&&cur[c])cur.dress=undefined;$("#why").textContent=byId(cur[c])?.name||"";renderModel()};m.append(s)})}
+const POS={bottom:[22,41,56,46,"top"],dress:[15,15,70,57,"top"],top:[16,15,68,32,"top"],outerwear:[9,14,82,40,"top"],shoes:[24,86,52,12,"bottom"],accessory:[70,38,28,16,"center"]};
+const LABEL={top:"Top",bottom:"Bottoms",dress:"Dress",outerwear:"Jacket",shoes:"Shoes",accessory:"Accessory"};
+const MAN='<svg viewBox="0 0 200 400" aria-hidden="true"><g fill="var(--line)"><circle cx="100" cy="28" r="18"/><rect x="92" y="44" width="16" height="14" rx="4"/><path d="M62 62Q100 52 138 62L146 150Q140 158 134 150L128 100 126 150Q132 175 130 195L70 195Q68 175 74 150L72 100 66 150Q60 158 54 150Z"/><path d="M72 195L128 195 124 345 106 345 100 230 94 345 76 345Z"/><rect x="97" y="345" width="6" height="40"/><rect x="70" y="384" width="60" height="8" rx="4"/></g></svg>';
+function renderModel(){const m=$("#model");m.textContent="";const w=document.createElement("div");w.className="man";w.innerHTML=MAN;
+  ["bottom","dress","top","outerwear","shoes","accessory"].forEach(c=>{const it=byId(cur[c]);if(!it)return;const[l,t,wd,h,ap]=POS[c],i=document.createElement("img");
+    i.src=url(it.front);i.alt=it.name;Object.assign(i.style,{left:l+"%",top:t+"%",width:wd+"%",height:h+"%",objectPosition:"center "+ap});w.append(i)});
+  const ch=document.createElement("div");ch.className="chips";
+  Object.keys(LABEL).forEach(c=>{if(c==="dress"&&(cur.top||cur.bottom))return;if((c==="top"||c==="bottom")&&cur.dress)return;
+    ch.append(btn(LABEL[c],cur[c]?"on":"",()=>{const o=items.filter(i=>i.cat===c).map(i=>i.id);o.push(undefined);cur[c]=o[(o.indexOf(cur[c])+1)%o.length];
+      if(c==="dress"&&cur.dress)cur.top=cur.bottom=undefined;if((c==="top"||c==="bottom")&&cur[c])cur.dress=undefined;$("#why").textContent=byId(cur[c])?.name||"";renderModel()}))});
+  m.append(w,ch)}
+async function fixOld(){const old=items.filter(i=>!i.front.endsWith(".png"));$("#fixOld").disabled=true;
+  for(const[n,it]of old.entries()){$("#empty").textContent=`Cutting out ${n+1} of ${old.length}…`;
+    try{for(const k of["front","back"]){const b=await(await fetch(it[k])).blob();const c=await removeBg(b);if(c!==b)it[k]=await upload(c)}await put("items",it)}catch(e){}}
+  $("#fixOld").disabled=false;load()}
+$("#fixOld").onclick=fixOld;
 function renderOutfits(){const l=$("#olist");l.textContent="";if(!outfits.length){l.innerHTML='<p class="hint">No saved outfits yet.</p>';return}
   outfits.forEach(o=>{const d=document.createElement("div");d.className="ofit";const th=document.createElement("div");th.className="th";
     o.items.map(byId).filter(Boolean).forEach(it=>{const i=document.createElement("img");i.src=url(it.front);th.append(i)});

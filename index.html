@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Leila’s Wardrobe</title>
+<style>
+:root{--bg:#f5f3f8;--card:#fff;--ink:#28232e;--muted:#857c8f;--accent:#a8456a;--line:#e3dee9;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#1a171e;--card:#25212b;--ink:#efeaf4;--muted:#a198ab;--accent:#e382a6;--line:#3a3442;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Avenir Next",Avenir,"Segoe UI",sans-serif}
+header,main{max-width:900px;margin:auto;padding:16px}header{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:1.5rem;margin:0;font-weight:600;letter-spacing:-.01em}
+button{font:inherit;border:0;border-radius:10px;padding:10px 16px;cursor:pointer;background:var(--accent);color:#fff}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}button:disabled{opacity:.5}
+.tabs{display:flex;gap:6px;margin-bottom:14px}.tabs button{flex:1}.tabs button:not(.on){background:transparent;color:var(--ink);border:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.item img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block;cursor:pointer}
+.row{display:flex;align-items:center;gap:2px;padding:6px}
+.row input{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:inherit;font-size:.9rem}
+.ic{background:none;padding:4px 6px;color:var(--muted);font-size:1.05rem}.ic.on{color:var(--accent)}
+.hint{color:var(--muted);font-size:.85rem;text-align:center;margin:24px 0}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:20}#sheet.open{display:flex}
+.panel{background:var(--card);width:100%;max-width:480px;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.shot{aspect-ratio:3/4;border:2px dashed var(--line);border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--muted);overflow:hidden;cursor:pointer;position:relative;text-align:center}
+.shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#name,#cat{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin-bottom:8px}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}#status,#why{font-size:.85rem;color:var(--muted);min-height:1.2em;text-align:center}
+.model{max-width:260px;margin:0 auto;display:flex;flex-direction:column;align-items:center;gap:6px}.head{width:56px;height:56px;border-radius:50%;background:var(--line)}
+.slot{width:100%;border:2px dashed var(--line);border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.85rem;cursor:pointer;overflow:hidden;background:var(--card)}
+.slot img{width:100%;height:100%;object-fit:cover}
+.bar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0}
+.ofit{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.th{display:flex;gap:4px;flex:1;cursor:pointer;overflow-x:auto}.th img{width:48px;height:64px;object-fit:cover;border-radius:6px}
+</style></head><body>
+<header><h1>Leila’s Wardrobe</h1><button id="addBtn">+ Add item</button></header>
+<main><section id="login" hidden><p class="hint">Sign in to open the wardrobe.</p>
+<input id="email" type="email" placeholder="Email address" style="width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);margin-bottom:8px">
+<button id="send" style="width:100%">Email me a sign-in link</button><p class="hint" id="lmsg"></p></section>
+<div id="app" hidden><div class="tabs"><button class="on" data-t="clothes">Clothes</button><button data-t="outfits">Outfits</button></div>
+<section id="clothes"><div class="grid" id="grid"></div><p class="hint" id="empty"></p></section>
+<section id="outfits" hidden><div class="model" id="model"></div><p id="why">Tap a part of the model to try different pieces.</p>
+<div class="bar"><button id="suggest">Suggest outfit</button><button class="ghost" id="saveO">♡ Save outfit</button><button class="ghost" id="clearO">Clear</button></div>
+<h3 style="font-weight:600">Saved outfits</h3><div id="olist"></div></section></div></main>
+<div id="sheet"><div class="panel"><strong>New item</strong>
+<div class="shots"><div class="shot" data-side="front">Tap for front photo</div><div class="shot" data-side="back">Tap for back photo</div></div>
+<input id="name" placeholder="Name, e.g. Navy Cardigan"><select id="cat"></select><div id="status"></div>
+<div class="acts"><button class="ghost" id="cancel">Cancel</button><button id="save" disabled>Save</button></div></div></div>
+<input type="file" id="picker" accept="image/*" capture="environment" hidden>
+<script type="module">
+const $=s=>document.querySelector(s);
+const CATS=["top","bottom","dress","outerwear","shoes","accessory"];
+const TYPES={"T-Shirt":"top","Shirt":"top","Blouse":"top","Jumper":"top","Hoodie":"outerwear","Cardigan":"outerwear","Jacket":"outerwear","Coat":"outerwear","Jeans":"bottom","Trousers":"bottom","Shorts":"bottom","Skirt":"bottom","Leggings":"bottom","Dress":"dress","Jumpsuit":"dress","Trainers":"shoes","Boots":"shoes","Sandals":"shoes","Shoes":"shoes","Bag":"accessory","Hat":"accessory","Scarf":"accessory"};
+const COLS={Black:[25,25,25],White:[240,240,240],Grey:[128,128,128],Navy:[30,40,80],Blue:[40,90,190],"Light Blue":[140,180,225],Red:[190,30,40],Pink:[235,150,180],Purple:[120,60,150],Green:[40,120,60],Olive:[110,110,50],Yellow:[235,210,60],Orange:[230,120,40],Brown:[110,70,40],Beige:[210,190,160],Cream:[245,235,210]};
+const NEUTRAL=["Black","White","Grey","Navy","Beige","Cream","Brown","Light Blue"];
+CATS.forEach(c=>$("#cat").add(new Option(c[0].toUpperCase()+c.slice(1),c)));
+
+// --- storage (Supabase) ---
+const SUPABASE_URL="https://hcdujnvbwmhojihimapf.supabase.co", SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhjZHVqbnZid21ob2ppaGltYXBmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MjMyMjYsImV4cCI6MjExMjQ5OTIyNn0.jCUabvRrCXTMTLONoQ5C11Cqt-wCZBj_SvB3ipDSXXo";
+const {createClient}=await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm");
+const sb=createClient(SUPABASE_URL,SUPABASE_KEY);
+const oops=e=>{$("#empty").textContent="Something went wrong: "+(e.message||e);throw e};
+const all=async t=>{const{data,error}=await sb.from(t).select("*");if(error)oops(error);return data};
+const put=async(t,v)=>{const{error}=await sb.from(t).upsert(v);if(error)oops(error)};
+const del=async(t,id)=>{const{error}=await sb.from(t).delete().eq("id",id);if(error)oops(error)};
+async function upload(blob){const{data:{user}}=await sb.auth.getUser();const p=`${user.id}/${crypto.randomUUID()}.jpg`;
+  const{error}=await sb.storage.from("photos").upload(p,blob,{contentType:"image/jpeg"});if(error)oops(error);return sb.storage.from("photos").getPublicUrl(p).data.publicUrl}
+let items=[],outfits=[],cur={},shots={},side=null,touched=false;const urls=new Map();
+const url=b=>{if(typeof b==="string")return b;if(!urls.has(b))urls.set(b,URL.createObjectURL(b));return urls.get(b)};
+const byId=id=>items.find(i=>i.id===id),favFirst=(a,b)=>(b.fav?1:0)-(a.fav?1:0)||b.added-a.added;
+async function load(){items=(await all("items")).sort(favFirst);outfits=(await all("outfits")).sort(favFirst);render();renderModel();renderOutfits()}
+
+// --- on-device naming ---
+function shrink(f){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1000/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=i.width*k;c.height=i.height*k;c.getContext("2d").drawImage(i,0,0,c.width,c.height);c.toBlob(b=>b?res(b):rej(),"image/jpeg",.82)};i.onerror=rej;i.src=URL.createObjectURL(f)})}
+async function colourOf(blob){const b=await createImageBitmap(blob),c=document.createElement("canvas");c.width=c.height=40;const x=c.getContext("2d");x.drawImage(b,0,0,40,40);const d=x.getImageData(10,10,20,20).data,n={};
+  for(let p=0;p<d.length;p+=4){let best,bd=1e9;for(const[k,v]of Object.entries(COLS)){const e=(d[p]-v[0])**2+(d[p+1]-v[1])**2+(d[p+2]-v[2])**2;if(e<bd){bd=e;best=k}}n[best]=(n[best]||0)+1}
+  return Object.entries(n).sort((a,b)=>b[1]-a[1])[0][0]}
+let clf=null;
+async function getClf(){if(!clf){status("Downloading the clothing model (first time only, ~100 MB)…");const{pipeline}=await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2");clf=await pipeline("zero-shot-image-classification","Xenova/clip-vit-base-patch32")}return clf}
+async function suggestName(){try{const colour=await colourOf(shots.front);shots.colour=colour;if(!touched)$("#name").value=colour;
+  const c=await getClf();status("Recognising the item…");const out=await c(url(shots.front),Object.keys(TYPES).map(t=>"a photo of "+t.toLowerCase()));
+  const type=Object.keys(TYPES)[Object.keys(TYPES).map(t=>"a photo of "+t.toLowerCase()).indexOf(out[0].label)];
+  if(!touched)$("#name").value=colour+" "+type;$("#cat").value=TYPES[type];status("Name suggested — edit it if it’s wrong.")}
+  catch(e){status("Couldn’t recognise it — type a name.")}}
+const status=t=>$("#status").textContent=t;
+
+// --- clothes ---
+function render(){const g=$("#grid");g.textContent="";$("#empty").textContent=items.length?"":"No clothes yet. Tap “+ Add item” to photograph the first one.";
+  items.forEach(it=>{const d=document.createElement("div");d.className="item";const img=document.createElement("img");let back=false;img.src=url(it.front);img.alt=it.name;
+    img.onclick=()=>{back=!back;img.src=url(back?it.back:it.front)};const row=document.createElement("div");row.className="row";
+    const fav=btn(it.fav?"♥":"♡","ic"+(it.fav?" on":""),async()=>{it.fav=!it.fav;await put("items",it);load()});
+    const inp=document.createElement("input");inp.value=it.name;inp.onchange=async()=>{it.name=inp.value.trim()||it.name;await put("items",it)};
+    const x=btn("✕","ic",async()=>{if(x.dataset.s){await del("items",it.id);load()}else{x.dataset.s=1;x.textContent="Delete?"}});
+    row.append(fav,inp,x);d.append(img,row);g.append(d)})}
+function btn(t,c,f){const b=document.createElement("button");b.textContent=t;b.className=c;b.onclick=f;return b}
+document.querySelectorAll(".shot").forEach(s=>s.onclick=()=>{side=s.dataset.side;$("#picker").value="";$("#picker").click()});
+$("#picker").onchange=async e=>{const f=e.target.files[0];if(!f)return;const b=await shrink(f),el=$(`.shot[data-side="${side}"]`);shots[side]=b;
+  el.querySelector("img")?.remove();const i=document.createElement("img");i.src=url(b);el.append(i);$("#save").disabled=!(shots.front&&shots.back);if(side==="front")suggestName()};
+$("#name").oninput=()=>touched=true;
+$("#addBtn").onclick=()=>{shots={};touched=false;$("#name").value="";status("");$("#save").disabled=true;document.querySelectorAll(".shot img").forEach(i=>i.remove());$("#sheet").classList.add("open")};
+$("#cancel").onclick=()=>$("#sheet").classList.remove("open");
+$("#save").onclick=async()=>{$("#save").disabled=true;status("Saving…");const[front,back]=await Promise.all([upload(shots.front),upload(shots.back)]);await put("items",{id:"i"+Date.now().toString(36),name:$("#name").value.trim()||"Unnamed item",cat:$("#cat").value,colour:shots.colour||"Grey",fav:false,front,back,added:Date.now()});$("#sheet").classList.remove("open");load()};
+
+// --- outfits ---
+const SLOTS=[["outerwear","Jacket",90],["top","Top",120],["dress","Dress",150],["bottom","Bottoms",140],["shoes","Shoes",70],["accessory","Accessory",60]];
+function renderModel(){const m=$("#model");m.textContent="";const h=document.createElement("div");h.className="head";m.append(h);
+  SLOTS.forEach(([c,l,ht])=>{if(c==="dress"&&(cur.top||cur.bottom))return;if((c==="top"||c==="bottom")&&cur.dress)return;
+    const s=document.createElement("div");s.className="slot";s.style.height=ht+"px";const it=byId(cur[c]);
+    if(it){const i=document.createElement("img");i.src=url(it.front);i.alt=it.name;s.append(i)}else s.textContent="+ "+l;
+    s.onclick=()=>{const o=items.filter(i=>i.cat===c).map(i=>i.id);o.push(undefined);cur[c]=o[(o.indexOf(cur[c])+1)%o.length];
+      if(c==="dress"&&cur.dress)cur.top=cur.bottom=undefined;if((c==="top"||c==="bottom")&&cur[c])cur.dress=undefined;$("#why").textContent=byId(cur[c])?.name||"";renderModel()};m.append(s)})}
+function renderOutfits(){const l=$("#olist");l.textContent="";if(!outfits.length){l.innerHTML='<p class="hint">No saved outfits yet.</p>';return}
+  outfits.forEach(o=>{const d=document.createElement("div");d.className="ofit";const th=document.createElement("div");th.className="th";
+    o.items.map(byId).filter(Boolean).forEach(it=>{const i=document.createElement("img");i.src=url(it.front);th.append(i)});
+    th.onclick=()=>{cur={};o.items.forEach(id=>{const it=byId(id);if(it)cur[it.cat]=id});renderModel();scrollTo(0,0)};
+    const x=btn("✕","ic",async()=>{if(x.dataset.s){await del("outfits",o.id);load()}else{x.dataset.s=1;x.textContent="Delete?"}});
+    d.append(th,btn(o.fav?"♥":"♡","ic"+(o.fav?" on":""),async()=>{o.fav=!o.fav;await put("outfits",o);load()}),x);l.append(d)})}
+const pick=(c)=>{const o=items.filter(i=>i.cat===c);if(!o.length)return;const f=o.filter(i=>i.fav);return(Math.random()<.4&&f.length?f:o)[Math.floor(Math.random()*(Math.random()<.4&&f.length?f:o).length)]};
+function score(o){const bold=[...new Set(o.filter(Boolean).map(i=>i.colour).filter(c=>!NEUTRAL.includes(c)))];return(bold.length<=1?10:-5*bold.length)+o.filter(i=>i&&i.fav).length+Math.random()*2}
+$("#suggest").onclick=()=>{let best,bs=-1e9;for(let n=0;n<300;n++){const dress=Math.random()<.3&&pick("dress");const o=dress?[dress]:[pick("top"),pick("bottom")];
+    if(!dress&&(!o[0]||!o[1]))continue;o.push(pick("shoes"),Math.random()<.5&&pick("outerwear"),Math.random()<.3&&pick("accessory"));const s=score(o);if(s>bs){bs=s;best=o}}
+  if(!best){$("#why").textContent="Add at least a top and bottoms, or a dress, first.";return}
+  cur={};best.filter(Boolean).forEach(i=>cur[i.cat]=i.id);const bold=[...new Set(best.filter(Boolean).map(i=>i.colour).filter(c=>!NEUTRAL.includes(c)))];
+  $("#why").textContent=bold.length===0?"All neutrals, so everything goes together.":bold.length===1?`Neutral base with a pop of ${bold[0].toLowerCase()}.`:"Bold mix of colours.";renderModel()};
+$("#saveO").onclick=async()=>{const ids=Object.values(cur).filter(Boolean);if(ids.length<2){$("#why").textContent="Pick at least two pieces first.";return}
+  await put("outfits",{id:"o"+Date.now().toString(36),items:ids,fav:false,added:Date.now()});$("#why").textContent="Outfit saved.";load()};
+$("#clearO").onclick=()=>{cur={};renderModel()};
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x===b));$("#clothes").hidden=b.dataset.t!=="clothes";$("#outfits").hidden=b.dataset.t!=="outfits"});
+sb.auth.onAuthStateChange((ev,session)=>{$("#login").hidden=!!session;$("#app").hidden=!session;$("#addBtn").hidden=!session;if(session&&(ev==="INITIAL_SESSION"||ev==="SIGNED_IN"))load()});
+$("#send").onclick=async()=>{const{error}=await sb.auth.signInWithOtp({email:$("#email").value.trim(),options:{emailRedirectTo:location.href.split("#")[0]}});$("#lmsg").textContent=error?error.message:"Check your email for the sign-in link."};
+</script></body></html>
